@@ -149,6 +149,7 @@ internal sealed class Attempt
     public string Path { get; set; } = "";
     public string Fingerprint { get; set; } = "";
     public string ExamTitle { get; set; } = "";
+    public string ExamNumber { get; set; } = "";
     public string Scope { get; set; } = "";
     public string Candidate { get; set; } = "";
     public bool Coached { get; set; }
@@ -162,6 +163,7 @@ internal sealed class Attempt
     public int[][] ChoiceOrder { get; set; } = [];
     public Response[] Responses { get; set; } = [];
     public SkillArea[] SkillAreas { get; set; } = [];
+    public string[]? ObjectivesToReview { get; set; }
     public int[] Points { get; set; } = [];
     public int[] Earned { get; set; } = [];
     public bool[] Complete { get; set; } = [];
@@ -184,6 +186,11 @@ internal sealed class Attempt
                     .Where(i => questions[i].ObjectiveIds.Any(ids.Contains)).ToArray();
                 return new SkillArea(group.Key, matches.Sum(i => Earned[i]), matches.Sum(i => Points[i]));
             }).Where(area => area.Available > 0).ToArray();
+        ExamNumber = exam.Number;
+        var missedObjectives = questions.Where((_, i) => Earned[i] < Points[i])
+            .SelectMany(q => q.ObjectiveIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        ObjectivesToReview = exam.Objectives.Where(o => missedObjectives.Contains(o.Id))
+            .Select(o => o.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Score = (int)Math.Floor(1000m * Earned.Sum() / Points.Sum());
         Finished = Deadline is { } deadline && deadline < now ? deadline : now;
     }
@@ -243,5 +250,6 @@ internal sealed class StudentState
         }
     }
 }
+
 
 

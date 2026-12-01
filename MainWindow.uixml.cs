@@ -525,7 +525,7 @@ public partial class MainWindow : Window
             }
             if (!RememberProfile(name.Text)) return;
 
-            var attempt = new Attempt { Path = path, ExamTitle = exam.Title, Scope = scope,
+            var attempt = new Attempt { Path = path, ExamTitle = exam.Title, ExamNumber = exam.Number, Scope = scope,
                 Candidate = state.ActiveProfile, Coached = draft.Training, Fingerprint = exam.Fingerprint,
                 Threshold = exam.Threshold, Items = items, Responses = items.Select(_ => new Response()).ToArray(),
                 ChoiceOrder = items.Select(index =>
@@ -1004,9 +1004,20 @@ public partial class MainWindow : Window
 
     private void Report(Attempt attempt)
     {
-        var root = Screen("Practice Score Report", $"{attempt.ExamTitle}  ·  {attempt.Scope}");
-        TextPanel(root, ReportText(attempt), 315);
-        var bar = Row(root);
+        var footer = new StackPanel { MinHeight = 58, Padding = new(20, 0, 20, 0) };
+        var root = Screen("Practice Score Report", branded: false, footer: footer);
+        root.Margin = new(0);
+        root.Layout = LayoutStyle.Dock;
+        var browser = new WebBrowser("about:blank") { Dock = DockStyle.Fill, HasBorder = false, ContextMenuEnabled = false };
+        bool initialized = false;
+        browser.Loaded += (_, _) =>
+        {
+            if (initialized) return;
+            initialized = true;
+            Defer(() => { if (ReferenceEquals(page, root)) browser.NavigateToString(ScoreReportHtml.Render(attempt), "about:blank"); });
+        };
+        Add(root, browser);
+        var bar = Row(footer);
         Action(bar, "Back to library", () => Library());
         Action(bar, "Review", () => Review(attempt));
         Action(bar, "Save report as…", () => SaveFile("Rich Text Format (*.rtf)|*.rtf", "practice-report.rtf",
@@ -1139,6 +1150,7 @@ public partial class MainWindow : Window
         return output.Append('}').ToString();
     }
 }
+
 
 
 
