@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=edge"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CertExam Studio Student Edition</title>
+<style>
+*{box-sizing:border-box}
+html{font:16px "Segoe UI","Liberation Sans",sans-serif;color:#1b1051;background:#fdfcfe}
+body{margin:0;min-width:320px}
+button,input{font:inherit}
+button{cursor:pointer;border:1px solid #b7afc6;border-radius:9px;background:#fff;color:inherit;padding:10px 14px;font-weight:600;min-height:43px}
+button:hover{background:#f4efff}
+button:disabled{opacity:.5;cursor:default}
+button:focus,input:focus,tr:focus{outline:2px solid #007b70;outline-offset:-2px}
+header{height:122px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:#312078;background:linear-gradient(110deg,#382380,#2b196f);color:white}
+.brand{display:flex;align-items:center}
+.brand-text{border-left:1px solid #8273bc;padding-left:19px;margin-left:18px}
+.brand strong{display:block;font-size:33px;line-height:1.12}
+.brand small{display:block;color:#e3d9fb;font-size:23px;margin-top:4px}
+.cap{width:58px;height:45px;position:relative;flex:none}
+.cap:before{content:"";position:absolute;left:7px;top:4px;width:35px;height:24px;border:3px solid white;transform:rotate(24deg) skewX(-42deg);border-radius:2px}
+.cap:after{content:"";position:absolute;left:9px;top:24px;width:30px;height:12px;border:3px solid #04b1a0;border-top:0;border-radius:0 0 50% 50%}
+.add{color:white;border-color:#36877e;background:#408e85;font-size:18px;padding:10px 22px;min-height:49px}
+.add:hover{background:#007b70}
+main{padding:23px}
+.saved{display:flex;align-items:center;background:#e4dcfb;border-radius:12px;padding:10px 16px;margin-bottom:19px;min-height:63px}
+.saved strong{padding-right:16px;margin-right:16px;border-right:2px solid #362575;white-space:nowrap}
+.saved span{flex:1;min-width:0}
+.resume{color:#22685f;border-color:#579b91;background:#f4fffd;margin-left:12px}
+.grid{display:flex;align-items:stretch}
+.grid section{width:64%;min-width:0;margin-right:17px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:21px}
+h1{margin:0 12px 0 0;font-size:34px;white-space:nowrap}
+.search{width:47%;min-width:130px;height:44px;border:1px solid #b7afc6;border-radius:10px;padding:10px 13px;color:inherit;background:#fff}
+.frame,.detail{border:1px solid #e2ddeb;border-radius:12px;background:#fff;overflow:hidden}
+.frame{min-height:399px;display:flex;flex-direction:column}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th:first-child{width:55%}
+th,td{text-align:left;padding:10px 18px;height:42px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+thead{background:#e5dcf6}
+tbody tr{border-bottom:1px solid #efebf3;cursor:pointer}
+tbody tr:hover{background:#f5f0fc}
+tbody tr[aria-selected="true"]{background:#e4d9fa;background:linear-gradient(90deg,#ded3f6,#ebe1f9);font-weight:700}
+tr[aria-selected="true"] td:first-child{box-shadow:inset 5px 0 #408e85}
+.empty{padding:16px;color:#625977}
+footer{display:flex;justify-content:flex-end;padding:13px;margin-top:auto}
+footer button+button{margin-left:8px}
+.detail{flex:1;min-width:0}
+.detail h2{margin:0;background:#e9e1f9;padding:17px;font-size:25px;overflow-wrap:break-word;word-wrap:break-word}
+.details{padding:9px 16px 16px}
+.pair{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e6e2ed;padding:11px 3px;min-height:44px}
+.pair i{display:inline-block;width:24px;color:#595171;font-style:normal}
+.actions{margin-top:18px}
+.actions button{display:block;width:100%;margin-bottom:8px}
+.actions button:last-child{margin-bottom:0}
+.primary{background:#38268d;border-color:#38268d;color:white;font-size:18px;min-height:49px}
+.primary:hover{background:#2d1d73}
+.utility{display:flex;align-items:center;flex-wrap:wrap;padding-top:12px}
+.utility span{margin-right:auto;color:#615476}
+.utility button{font-size:14px;margin-left:8px}
+@media(max-width:815px){html{font-size:14px}h1{font-size:27px}th,td{padding-left:10px;padding-right:8px}}
+@media(max-width:680px){main{padding:12px}.grid{display:block}.grid section{width:auto;margin:0 0 12px}.saved{flex-wrap:wrap}.brand strong{font-size:24px}.brand small{font-size:17px}.add{padding:8px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="cap" aria-hidden="true"></span><div class="brand-text"><strong>CertExam Studio</strong><small>Student Edition</small></div></div><button class="add" id="add">＋ Add exam</button></header>
+<main>
+<div class="saved" id="saved"><strong>♧&nbsp; Saved session</strong><span id="saved-name"></span><button class="resume" id="resume">▶ &nbsp;Resume</button></div>
+<div class="grid">
+<section aria-labelledby="library-title"><div class="top"><h1 id="library-title">Exam library</h1><input id="search" class="search" type="search" placeholder="Search exams" aria-label="Search exams"></div>
+<div class="frame"><table aria-label="Exam library"><thead><tr><th scope="col">Exam</th><th scope="col">File</th></tr></thead><tbody id="rows"></tbody></table><p class="empty" id="empty" hidden>No exams match your search.</p><footer><button id="change">Change file</button><button id="remove">Remove from library</button></footer></div></section>
+<aside class="detail" aria-label="Selected exam"><h2 id="title"></h2><div class="details">
+<div class="pair"><span><i aria-hidden="true">◇</i>Practice sets</span><b id="sets"></b></div>
+<div class="pair"><span><i aria-hidden="true">ⓘ</i>Questions</span><b id="count"></b></div>
+<div class="pair"><span><i aria-hidden="true">◷</i>Time limit</span><b id="time"></b></div>
+<div class="pair"><span><i aria-hidden="true">☆</i>Passing score</span><b id="score"></b></div>
+<div class="actions"><button class="primary" id="setup">▶ &nbsp;Set up exam</button><button id="history">Attempt history</button><button id="properties">Properties…</button></div>
+</div></aside>
+</div>
+<nav class="utility" aria-label="Student options"><span id="candidate"></span><button id="sessions">Saved sessions</button><button id="profiles">Profiles…</button></nav>
+</main>
+<script>
+var data = __LIBRARY_DATA__;
+var $=function(id){return document.getElementById(id);};
+var exams=data.exams;
+var selected=exams.filter(function(exam){return exam.id===data.selected;})[0]||exams[0]||null;
+function send(action){
+  var id=selected ? selected.id : -1;
+  window.location.href='https://certexam.invalid/'+action+'/'+id;
+}
+function render(focus){
+  var query=$('search').value.trim().toLowerCase();
+  var shown=exams.filter(function(e){return (e.name+' '+e.file).toLowerCase().indexOf(query)>=0;});
+  if(shown.indexOf(selected)<0) selected=shown[0]||null;
+  $('rows').innerHTML='';
+  shown.forEach(function(exam){
+    var row=$('rows').insertRow();
+    row.tabIndex=0; row.setAttribute('aria-selected',String(exam===selected));
+    row.insertCell().textContent=exam.name;
+    row.insertCell().textContent=exam.file;
+    var activate=function(){selected=exam; render(exam);};
+    row.onclick=activate;
+    row.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}};
+    if(focus===exam) row.focus();
+  });
+  $('empty').hidden=shown.length!==0;
+  $('title').textContent=(selected && selected.name)||'Select an exam';
+  $('sets').textContent=selected && selected.sets != null ? selected.sets : '—';
+  $('count').textContent=selected && selected.count != null ? selected.count : '—';
+  $('time').textContent=selected && selected.time?selected.time+' min':'—';
+  $('score').textContent=selected && selected.score?selected.score+' / 1,000':'—';
+  $('setup').disabled=!(selected && selected.available)||!data.canSave;
+  $('properties').disabled=!(selected && selected.available);
+  $('change').disabled=$('remove').disabled=!selected||!data.canSave;
+  $('resume').disabled=!data.canSave;
+  $('add').disabled=$('profiles').disabled=!data.canSave;
+  $('saved').style.display=data.saved?'':'none';
+  $('saved-name').textContent=data.saved||'';
+  $('candidate').textContent=data.profile?'Candidate  '+data.profile:'No active profile';
+}
+$('search').oninput=function(){render();};
+['add','setup','history','properties','change','remove','resume','sessions','profiles'].forEach(function(action){ document.getElementById(action).onclick=function(){send(action);}; });
+render();
+</script>
+</body>
+</html>
+
+
+
