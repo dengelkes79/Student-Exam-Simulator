@@ -70,8 +70,10 @@ public partial class MainWindow : Window
                 {
                     var size = shell.ClientSize;
                     float bodyHeight = Math.Max(0, size.Height - footer.MinHeight.GetValueOrDefault());
-                    body.Bounds = new(0, 0, size.Width, bodyHeight);
-                    footer.Bounds = new(0, bodyHeight, size.Width, size.Height - bodyHeight);
+                    var bodyBounds = new Alternet.Drawing.RectD(0, 0, size.Width, bodyHeight);
+                    var footerBounds = new Alternet.Drawing.RectD(0, bodyHeight, size.Width, size.Height - bodyHeight);
+                    if (!body.Bounds.Equals(bodyBounds)) body.Bounds = bodyBounds;
+                    if (!footer.Bounds.Equals(footerBounds)) footer.Bounds = footerBounds;
                 }
                 shell.SizeChanged += (_, _) => ArrangePlayer();
                 Defer(() => { if (ReferenceEquals(screenHost, shell)) ArrangePlayer(); });
@@ -601,7 +603,11 @@ public partial class MainWindow : Window
         if (active?.Deadline is not { } deadline || active.Finished != null) return;
         var remaining = deadline - DateTimeOffset.UtcNow;
         if (remaining <= TimeSpan.Zero) { timer.Stop(); Finish(); }
-        else if (clock != null) clock.Text = $"Time remaining  {(int)remaining.TotalMinutes:00}:{remaining.Seconds:00}";
+        else if (clock != null)
+        {
+            string time = $"Time remaining  {(int)remaining.TotalMinutes:00}:{remaining.Seconds:00}";
+            if (clock.Text != time) clock.Text = time;
+        }
     }
 
     private void WatchClock(StackPanel root)
@@ -1150,6 +1156,7 @@ public partial class MainWindow : Window
         return output.Append('}').ToString();
     }
 }
+
 
 
 
