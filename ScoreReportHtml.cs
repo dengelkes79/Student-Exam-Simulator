@@ -15,8 +15,9 @@ internal static class ScoreReportHtml
             Regex.IsMatch(exam, @"\b(?:CS0|SY0|220|N10|PT0|CAS|XK0|PK0|CV0|DA0|SK0)-\d+\b", RegexOptions.IgnoreCase);
         bool microsoft = !comptia && (exam.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ||
             Regex.IsMatch(exam, @"\b(?:AI|AZ|DP|SC|PL|MS|MD|MB|AB)-\d+\b", RegexOptions.IgnoreCase));
-        string name = comptia ? "CompTIA practice" : microsoft ? "Microsoft practice" : "Certification practice";
-        string variant = comptia ? "comptia" : microsoft ? "microsoft" : "general";
+        if (comptia) return RenderCompTia(attempt);
+        string name = microsoft ? "Microsoft practice" : "Certification practice";
+        string variant = microsoft ? "microsoft" : "general";
         string elapsed = attempt.Finished is { } end ? (end - attempt.Started).ToString(@"d\.hh\:mm\:ss") : "—";
         if (elapsed.StartsWith("0.", StringComparison.Ordinal)) elapsed = elapsed[2..];
 
@@ -37,7 +38,6 @@ internal static class ScoreReportHtml
             .pass{color:#17623a}.fail{color:#9b292a}.meta{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:16px}
             .skill{margin:14px 0}.skill b{display:block;margin-bottom:5px}
             progress{display:block;width:100%;height:15px;accent-color:#285d9e}
-            .comptia header{background:#742b32}.comptia .stat{background:#f8efed}.comptia progress{accent-color:#8b3941}
             .microsoft header{background:#244466}.microsoft .stat{background:#eaf2fa}
             li{margin:8px 0}details summary{cursor:pointer;font-weight:600}
             </style></head>
@@ -51,23 +51,8 @@ internal static class ScoreReportHtml
             .Append($"<div class='stat'>Points earned<b>{attempt.Earned.Sum():N0} / {attempt.Points.Sum():N0}</b></div></div>")
             .Append($"<div class='meta'><span>Candidate <b>{H(attempt.Candidate)}</b></span><span>Completed <b>{H(attempt.Finished?.LocalDateTime.ToString("g") ?? "—")}</b></span><span>Elapsed <b>{H(elapsed)}</b></span></div></section>");
 
-        if (comptia)
-        {
-            report.Append("<section class='card'><h2>Objectives to review</h2>");
-            if (attempt.ObjectivesToReview is not { } objectives)
-                report.Append("<p>Objective-level results are unavailable for this attempt.</p>");
-            else if (objectives.Length == 0)
-                report.Append("<p>No missed or partially answered questions were linked to an exam objective.</p>");
-            else
-            {
-                report.Append("<ul>");
-                foreach (string objective in objectives) report.Append($"<li>{H(objective)}</li>");
-                report.Append("</ul>");
-            }
-            report.Append("</section>");
-        }
 
-        report.Append($"<section class='card'><h2>{(comptia ? "Performance by domain" : "Performance by skill area")}</h2>");
+        report.Append($"<section class='card'><h2>Performance by skill area</h2>");
         if (attempt.SkillAreas.Length == 0)
             report.Append("<p>Skill-area results are unavailable for this attempt.</p>");
         foreach (var area in attempt.SkillAreas)
@@ -78,20 +63,62 @@ internal static class ScoreReportHtml
             report.Append("</div>");
         }
         report.Append("</section>");
-        if (comptia && attempt.Points.Length > 0)
-        {
-            var missed = Enumerable.Range(0, Math.Min(attempt.Points.Length, attempt.Earned.Length))
-                .Where(i => attempt.Earned[i] < attempt.Points[i]).ToArray();
-            if (missed.Length > 0)
-            {
-                report.Append("<details class='card'><summary>Missed or partial items</summary><ul>");
-                foreach (int i in missed)
-                    report.Append($"<li>Question {i + 1} · {attempt.Earned[i]} / {attempt.Points[i]} points</li>");
-                report.Append("</ul></details>");
-            }
-        }
         return report.Append("<p class='note'>Practice scoring uses the questions and weights in this attempt. Certification vendors use their own scoring models.</p></main></body></html>").ToString();
     }
 
+    private static string RenderCompTia(Attempt attempt)
+    {
+        var report = new StringBuilder("""
+            <!doctype html><html lang="en"><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <title>Practice Score Report</title><style>
+            *{box-sizing:border-box}html{font:16px "Segoe UI","Liberation Sans",sans-serif;background:#f0f1f3;color:#202124}
+            body{margin:0;padding:16px}main{max-width:1020px;margin:auto;padding:clamp(18px,4vw,46px);background:white;border:1px solid #c9cbd0}
+            h1{text-align:center;font-size:clamp(22px,3vw,30px);margin:0 0 12px}
+            .scope{text-align:center;color:#505761;margin-bottom:24px}dl{margin:0 0 22px}
+            dl div{margin:4px 0}dt,dd{display:inline;margin:0}dt{font-weight:700;text-transform:uppercase}
+            h2{font-size:18px;margin-top:24px}li{margin:4px 0}summary{cursor:pointer;font-weight:600}
+            .note{border-top:1px solid #d7d9dd;padding-top:14px;margin-top:24px;color:#505761;font-size:14px;line-height:1.5}
+            </style></head><body><main>
+            """);
+        string number = string.IsNullOrWhiteSpace(attempt.ExamNumber) ? "" : $" · {H(attempt.ExamNumber)}";
+        report.Append($"<h1>{H(attempt.ExamTitle)} Practice Score Report{number}</h1><p class='scope'>{H(attempt.Scope)}</p><dl>");
+        void Field(string label, string value) =>
+            report.Append($"<div><dt>{H(label)}</dt> <dd>{H(value)}</dd></div>");
+
+        Field("Candidate", attempt.Candidate);
+        Field("Completed", attempt.Finished?.LocalDateTime.ToString("g") ?? "—");
+        Field("Passing score", $"{attempt.Threshold / 10m:0.#}%");
+        Field("Candidate score", $"{attempt.Score / 10m:0.#}%");
+        Field("Pass / Fail", attempt.Result);
+        Field("Graded score", $"{attempt.Earned.Sum()} / {attempt.Points.Sum()} points");
+        if (attempt.QuestionTypeScores is { } scores)
+            foreach (var score in scores) Field(score.Name, $"{score.Earned} / {score.Available} points");
+        report.Append("</dl><h2>Objectives to review</h2>");
+        if (attempt.ObjectivesToReview is not { } objectives)
+            report.Append("<p>Objective-level results are unavailable for this attempt.</p>");
+        else if (objectives.Length == 0)
+            report.Append("<p>No missed or partially answered items were linked to a sub-objective.</p>");
+        else
+        {
+            report.Append("<p>Missed or partially answered items were linked to these objectives.</p><ul>");
+            foreach (string objective in objectives) report.Append($"<li>{H(objective)}</li>");
+            report.Append("</ul>");
+        }
+        var missed = Enumerable.Range(0, Math.Min(attempt.Points.Length, attempt.Earned.Length))
+            .Where(i => attempt.Earned[i] < attempt.Points[i]).ToArray();
+        if (missed.Length > 0)
+        {
+            report.Append("<details><summary>Missed or partial items</summary><ul>");
+            foreach (int i in missed)
+                report.Append($"<li>Question {i + 1} · {attempt.Earned[i]} / {attempt.Points[i]} points</li>");
+            report.Append("</ul></details>");
+        }
+        return report.Append("<p class='note'><strong>Practice report only.</strong> Percentages represent simulator scores. " +
+            "CompTIA uses its own scaled scoring. Choice questions require the exact set of correct selections. " +
+            "Matrix questions award credit for each correctly completed cell.</p></main></body></html>").ToString();
+    }
     private static string H(string value) => WebUtility.HtmlEncode(value);
 }
+

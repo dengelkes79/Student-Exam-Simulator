@@ -13,7 +13,25 @@ internal sealed record ExamSet(string Id, string Title)
     public override string ToString() => Title;
 }
 
-internal sealed record Objective(string Id, string Section, string Title);
+internal sealed record Objective(string Id, string Section, string Title)
+{
+    public string Code { get; init; } = "";
+    internal string Number => !string.IsNullOrWhiteSpace(Code) ? Code.Trim() :
+        System.Text.RegularExpressions.Regex.Match(Title, @"^\d+(?:\.\d+)+(?=\s|$)").Value;
+    internal bool IsParent => System.Text.RegularExpressions.Regex.IsMatch(Number, @"^\d+\.0$") ||
+        string.Equals(Section.Trim(), Title.Trim(), StringComparison.OrdinalIgnoreCase);
+    internal string Label => Number.Length == 0 || Title.Equals(Number, StringComparison.Ordinal) ||
+        Title.StartsWith(Number + " ", StringComparison.Ordinal) ? Title : $"{Number} {Title}";
+    internal (int Domain, int Sub, string Name) SortKey
+    {
+        get
+        {
+            var parts = Number.Split('.');
+            return (int.TryParse(parts[0], out int domain) ? domain : int.MaxValue,
+                parts.Length > 1 && int.TryParse(parts[1], out int sub) ? sub : int.MaxValue, Label);
+        }
+    }
+}
 internal sealed record SkillArea(string Name, int Earned, int Available);
 
 internal sealed class Exam
@@ -164,6 +182,7 @@ internal sealed class Attempt
     public Response[] Responses { get; set; } = [];
     public SkillArea[] SkillAreas { get; set; } = [];
     public string[]? ObjectivesToReview { get; set; }
+    public SkillArea[]? QuestionTypeScores { get; set; }
     public int[] Points { get; set; } = [];
     public int[] Earned { get; set; } = [];
     public bool[] Complete { get; set; } = [];
@@ -189,8 +208,15 @@ internal sealed class Attempt
         ExamNumber = exam.Number;
         var missedObjectives = questions.Where((_, i) => Earned[i] < Points[i])
             .SelectMany(q => q.ObjectiveIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        ObjectivesToReview = exam.Objectives.Where(o => missedObjectives.Contains(o.Id))
-            .Select(o => o.Title).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        ObjectivesToReview = exam.Objectives.Where(o => !o.IsParent && missedObjectives.Contains(o.Id))
+            .OrderBy(o => o.SortKey).Select(o => o.Label).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var pbqSets = exam.PracticeSets.Where(s => s.Title.Contains("PBQ Practice", StringComparison.OrdinalIgnoreCase))
+            .Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        QuestionTypeScores = Enumerable.Range(0, questions.Length)
+            .GroupBy(i => questions[i].IsPbq || (questions[i].PracticeSetId is { } id && pbqSets.Contains(id)))
+            .OrderBy(group => group.Key)
+            .Select(group => new SkillArea(group.Key ? "Graded PBQ score" : "Graded choice-question score",
+                group.Sum(i => Earned[i]), group.Sum(i => Points[i]))).ToArray();
         Score = (int)Math.Floor(1000m * Earned.Sum() / Points.Sum());
         Finished = Deadline is { } deadline && deadline < now ? deadline : now;
     }
@@ -250,6 +276,7 @@ internal sealed class StudentState
         }
     }
 }
+
 
 
 

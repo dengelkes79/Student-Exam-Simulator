@@ -365,7 +365,8 @@ public partial class MainWindow : Window
         var questionIndexes = Enumerable.Range(0, exam.Questions.Count).ToArray();
         var objectiveCounts = exam.Questions.SelectMany(q => q.ObjectiveIds.Distinct(StringComparer.OrdinalIgnoreCase))
             .ToLookup(id => id, StringComparer.OrdinalIgnoreCase);
-        var objectives = exam.Objectives.Where(o => objectiveCounts.Contains(o.Id)).ToArray();
+        var objectives = exam.Objectives.Where(o => !o.IsParent && objectiveCounts.Contains(o.Id))
+            .OrderBy(o => o.SortKey).ToArray();
 
         Add(root, new Label { Text = "Question source", IsBold = true, MarginTop = 12 });
         var settings = Add(root, new StackPanel { MarginTop = 8 });
@@ -392,7 +393,7 @@ public partial class MainWindow : Window
             : "Select one or more objectives" });
         var objectiveList = Add(objectivePanel, new ListBox { Height = 108, Width = 690, HorizontalAlignment = HorizontalAlignment.Left, SelectionMode = SelectionMode.MultiSimple });
         foreach (var objective in objectives)
-            objectiveList.Items.Add($"{objective.Section} · {objective.Title} ({objectiveCounts[objective.Id].Count()})");
+            objectiveList.Items.Add($"{objective.Label} ({objectiveCounts[objective.Id].Count()})");
         if (options != null)
             foreach (int index in options.Objectives) objectiveList.SetSelected(index, true);
 
@@ -1156,6 +1157,7 @@ public partial class MainWindow : Window
         return output.Append('}').ToString();
     }
 }
+
 
 
 
