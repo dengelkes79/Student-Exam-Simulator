@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         Library();
     }
 
-    private StackPanel Screen(string title, string? subtitle = null, bool branded = true, bool scrollable = false, StackPanel? footer = null)
+    private StackPanel Screen(string title, string? subtitle = null, bool branded = true, bool scrollable = false, StackPanel? footer = null, bool fill = false)
     {
         clock = null;
         timer.Stop();
@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             screenHost.Dispose();
         }
         page = new StackPanel { Margin = new(20), Font = new Alternet.Drawing.Font(UiFont, 11) };
-        if (scrollable || footer != null)
+        if (fill || scrollable || footer != null)
         {
             Layout = LayoutStyle.Dock;
             var viewer = scrollable ? ScrollViewer.CreateWithChild(page) : null;
@@ -66,17 +66,18 @@ public partial class MainWindow : Window
                 body.Dock = DockStyle.None;
                 Add(shell, body);
                 Add(shell, footer);
-                void ArrangePlayer()
+                void ArrangeFooter()
                 {
                     var size = shell.ClientSize;
-                    float bodyHeight = Math.Max(0, size.Height - footer.MinHeight.GetValueOrDefault());
+                    float footerHeight = Math.Min(size.Height, footer.MinHeight.GetValueOrDefault());
+                    float bodyHeight = size.Height - footerHeight;
                     var bodyBounds = new Alternet.Drawing.RectD(0, 0, size.Width, bodyHeight);
-                    var footerBounds = new Alternet.Drawing.RectD(0, bodyHeight, size.Width, size.Height - bodyHeight);
+                    var footerBounds = new Alternet.Drawing.RectD(0, bodyHeight, size.Width, footerHeight);
                     if (!body.Bounds.Equals(bodyBounds)) body.Bounds = bodyBounds;
                     if (!footer.Bounds.Equals(footerBounds)) footer.Bounds = footerBounds;
                 }
-                shell.SizeChanged += (_, _) => ArrangePlayer();
-                Defer(() => { if (ReferenceEquals(screenHost, shell)) ArrangePlayer(); });
+                shell.SizeChanged += (_, _) => ArrangeFooter();
+                Defer(() => { if (ReferenceEquals(screenHost, shell)) ArrangeFooter(); });
                 screenHost = shell;
             }
             if (viewer != null)
@@ -127,20 +128,24 @@ public partial class MainWindow : Window
 
     private static Button Action(AbstractControl parent, string text, Action invoke, bool enabled = true)
     {
-        var button = Add(parent, new Button { Text = text, Enabled = enabled, MarginRight = 8 });
+        var button = new Button { Text = text, Enabled = enabled, MarginRight = 8 };
         if (text is "Start exam" or "Continue" or "Set up exam" or "Add exam…" or "Resume")
         {
-
-            button.UseVisualStyleBackColor = false;
-            button.ParentBackColor = false;
-            button.ParentForeColor = false;
-            button.BackColor = text is "Add exam…" or "Resume" ? Teal
-                : Alternet.Drawing.Color.FromArgb(65, 48, 152);
-            button.ForeColor = Alternet.Drawing.Color.White;
             button.Height = 35;
+
+            // Keep native Windows hover and focus painting on the same renderer.
+            if (!OperatingSystem.IsWindows())
+            {
+                button.UseVisualStyleBackColor = false;
+                button.ParentBackColor = false;
+                button.ParentForeColor = false;
+                button.BackColor = text is "Add exam…" or "Resume" ? Teal
+                    : Alternet.Drawing.Color.FromArgb(65, 48, 152);
+                button.ForeColor = Alternet.Drawing.Color.White;
+            }
         }
         button.Click += (_, _) => Defer(invoke);
-        return button;
+        return Add(parent, button);
     }
 
     private static TextBox TextPanel(AbstractControl parent, string text, int height) =>
@@ -528,7 +533,7 @@ public partial class MainWindow : Window
             }
             if (!RememberProfile(name.Text)) return;
 
-            var attempt = new Attempt { Path = path, ExamTitle = exam.Title, ExamNumber = exam.Number, Scope = scope,
+            var attempt = new Attempt { Path = path, ExamTitle = exam.Title, ExamNumber = exam.Number, ExamTemplate = exam.ExamTemplate, Scope = scope,
                 Candidate = state.ActiveProfile, Coached = draft.Training, Fingerprint = exam.Fingerprint,
                 Threshold = exam.Threshold, Items = items, Responses = items.Select(_ => new Response()).ToArray(),
                 ChoiceOrder = items.Select(index =>
@@ -626,7 +631,8 @@ public partial class MainWindow : Window
         int index = attempt.Current;
         var q = exam.Questions[attempt.Items[index]];
         var response = attempt.Responses[index];
-        var footer = new StackPanel
+        bool browserNavigation = OperatingSystem.IsWindows() && !q.IsMatrix;
+        var footer = browserNavigation ? null : new StackPanel
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
             MinHeight = 66,
@@ -635,10 +641,11 @@ public partial class MainWindow : Window
             BackColor = Alternet.Drawing.Color.FromArgb(246, 245, 250)
         };
         var root = Screen($"Question {index + 1} of {attempt.Items.Length}", $"{exam.Title}  ·  {attempt.Scope}",
-            branded: q.IsMatrix, scrollable: q.IsMatrix, footer: footer);
+            branded: q.IsMatrix, scrollable: q.IsMatrix, footer: footer, fill: browserNavigation);
         root.ParentBackColor = false;
         root.BackColor = Alternet.Drawing.Color.White;
         string? score = attempt.Coached ? TrainingScore(attempt, exam) : null;
+        var navigation = new List<(string Id, string Text, Action Run, bool Enabled)>();
         if (q.IsMatrix)
         {
             if (score != null) Add(root, new Label { Text = score, IsBold = true, MarginBottom = 8 });
@@ -664,11 +671,6 @@ public partial class MainWindow : Window
                 };
             }
         }
-        else
-        {
-            ShowChoicePage(root, q, attempt.ChoiceOrder[index], response,
-                $"Question {index + 1} of {attempt.Items.Length}", $"{exam.Title}  ·  {attempt.Scope}", score, focusAnswer);
-        }
         if (q.IsMatrix)
         {
             var flag = Add(root, new CheckBox { Text = "Flag for review", IsChecked = response.Flagged });
@@ -682,10 +684,9 @@ public partial class MainWindow : Window
             }
             InsetScreenContent(root);
         }
-        var bar = Row(footer);
-        Action(bar, "Previous", () => Navigate(index - 1), index > 0);
+        navigation.Add(("previous", "Previous", () => Navigate(index - 1), index > 0));
         bool hasNext = index + 1 < attempt.Items.Length;
-        Action(bar, "Next", () =>
+        navigation.Add(("next", "Next", () =>
         {
             if (!attempt.Coached)
             {
@@ -706,23 +707,42 @@ public partial class MainWindow : Window
             if (showFeedback) Player(focusAnswer: true);
             else if (hasNext) Player();
             else Review(attempt);
-        }, hasNext || attempt.Coached);
-        Action(bar, "Review", () => Review(attempt));
-        Action(bar, "Save and exit", () => { if (Save()) { active = null; Library(); } });
-        if (attempt.Coached) Action(bar, response.AnswerRevealed ? "Answer shown" : "Show answer", () =>
+        }, hasNext || attempt.Coached));
+        navigation.Add(("review", "Review", () => Review(attempt), true));
+        navigation.Add(("save-exit", "Save and exit", () => { if (Save()) { active = null; Library(); } }, true));
+        if (attempt.Coached) navigation.Add(("answer", response.AnswerRevealed ? "Answer shown" : "Show answer", () =>
         {
             response.AnswerRevealed = true;
             if (Save()) Player(focusAnswer: true);
             else response.AnswerRevealed = false;
-        }, !response.AnswerRevealed);
-        WatchClock(footer);
+        }, !response.AnswerRevealed));
+        if (!q.IsMatrix)
+            ShowChoicePage(root, q, attempt.ChoiceOrder[index], response,
+                $"Question {index + 1} of {attempt.Items.Length}", $"{exam.Title}  ·  {attempt.Scope}", score, focusAnswer,
+                browserNavigation ? navigation : null, attempt.Deadline);
+        if (footer != null)
+        {
+            var bar = Row(footer);
+            foreach (var action in navigation)
+                Action(bar, action.Text, action.Run, action.Enabled);
+            WatchClock(footer);
+        }
+        else if (attempt.Deadline != null)
+        {
+            timer.Start();
+            UpdateClock();
+        }
     }
 
-    private void ShowChoicePage(StackPanel root, Question question, int[] order, Response response, string title, string subtitle, string? score, bool focusAnswer)
+    private void ShowChoicePage(StackPanel root, Question question, int[] order, Response response, string title,
+        string subtitle, string? score, bool focusAnswer,
+        IReadOnlyList<(string Id, string Text, Action Run, bool Enabled)>? navigation, DateTimeOffset? deadline)
     {
         root.Margin = new(0);
         root.Layout = LayoutStyle.Dock;
         var html = new StringBuilder();
+        if (navigation != null)
+            html.Append("<div class='question-screen'>");
         html.Append("<header><strong>CertExam Studio</strong><br>Student Edition</header><main><h1>")
             .Append(System.Net.WebUtility.HtmlEncode(title)).Append("</h1><p>")
             .Append(System.Net.WebUtility.HtmlEncode(subtitle)).Append("</p>");
@@ -757,12 +777,43 @@ public partial class MainWindow : Window
             html.Append("<section class='answer-panel' id='answer'><h2>Answer and explanation</h2><p><strong>Your answer</strong> ")
                 .Append(selected.Length == 0 ? "Unanswered" : selected)
                 .Append("</p><p><strong>Correct answer</strong> ").Append(Letters(question.Correct))
-                .Append("</p><p class='explanation'>")
-                .Append(System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(question.Explanation)
+                .Append("</p><div class='explanation'>")
+                .Append(QuestionHtml.Fragment(question.ExplanationRich, string.IsNullOrWhiteSpace(question.Explanation)
                     ? "No explanation was provided." : question.Explanation))
-                .Append("</p></section>");
+                .Append("</div></section>");
         }
-        html.Append("</main><script>function send(path){window.location.href='https://certexam.invalid/'+path;}</script>");
+        html.Append("</main>");
+        if (navigation != null)
+        {
+            html.Append("<nav aria-label='Question navigation'>");
+            foreach (var action in navigation)
+            {
+                html.Append($"<button type='button' onclick='send(\"action/{action.Id}\")'");
+                if (!action.Enabled) html.Append(" disabled");
+                html.Append('>').Append(System.Net.WebUtility.HtmlEncode(action.Text)).Append("</button>");
+            }
+            if (deadline is { } end)
+            {
+                html.Append($"<span id='clock' data-deadline='{end.ToUnixTimeMilliseconds()}'></span>");
+                html.Append("""
+                    <script>
+                    (function(){
+                      var clock=document.getElementById('clock');
+                      function update(){
+                        var seconds=Math.max(0,Math.floor((Number(clock.getAttribute('data-deadline'))-Date.now())/1000));
+                        var minutes=Math.floor(seconds/60);
+                        var label='Time remaining  '+(minutes<10?'0':'')+minutes+':'+('0'+seconds%60).slice(-2);
+                        if(clock.textContent!==label) clock.textContent=label;
+                      }
+                      update();
+                      setInterval(update,500);
+                    }());
+                    </script>
+                    """);
+            }
+            html.Append("</nav></div>");
+        }
+        html.Append("<script>function send(path){window.location.href='https://certexam.invalid/'+path;}</script>");
 
         string document = QuestionHtml.Page(html.ToString(), interactive: true);
         var browser = new WebBrowser("about:blank") { Dock = DockStyle.Fill, HasBorder = false, ContextMenuEnabled = false };
@@ -777,10 +828,34 @@ public partial class MainWindow : Window
                 return;
             }
             args.Cancel = true;
-            if (!ReferenceEquals(page, root) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)
-                || uri.Scheme != "https" || uri.Host != "certexam.invalid") return;
+            if (!ReferenceEquals(page, root) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+            if (uri.Host != "certexam.invalid")
+            {
+                if (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                    Defer(() =>
+                    {
+                        if (!ReferenceEquals(page, root)) return;
+                        try
+                        {
+                            using var process = System.Diagnostics.Process.Start(
+                                new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                        }
+                        catch (Exception error) { Program.Log(error); }
+                    });
+                return;
+            }
+            if (uri.Scheme != Uri.UriSchemeHttps) return;
             string[] parts = uri.AbsolutePath.Trim('/').Split('/');
-            if (!response.AnswerRevealed && parts.Length == 3 && parts[0] == "choice" && int.TryParse(parts[1], out int index)
+            if (navigation != null && parts.Length == 2 && parts[0] == "action")
+            {
+                foreach (var action in navigation)
+                {
+                    if (!action.Enabled || action.Id != parts[1]) continue;
+                    Defer(() => { if (ReferenceEquals(page, root)) action.Run(); });
+                    break;
+                }
+            }
+            else if (!response.AnswerRevealed && parts.Length == 3 && parts[0] == "choice" && int.TryParse(parts[1], out int index)
                 && order.Contains(index) && parts[2] is "0" or "1")
             {
                 if (!question.MultipleSelect) response.Choices.Clear();
@@ -1041,25 +1116,148 @@ public partial class MainWindow : Window
         else Player();
     }
 
+    private void SavedSessions()
+    {
+        var attempts = state.Attempts.Where(item => item.Finished == null)
+            .OrderByDescending(item => item.Started).ToArray();
+        var root = Screen("Saved sessions", branded: false, fill: true);
+        root.Margin = new(0);
+        root.Layout = LayoutStyle.Dock;
+        var html = new StringBuilder("<main><h1>Saved sessions</h1>");
+        html.Append("<button onclick=\"send('library')\">Back to library</button> ")
+            .Append("<button onclick=\"send('history')\">Completed attempts</button>");
+        if (attempts.Length == 0) html.Append("<p>No saved sessions.</p>");
+        else html.Append("<p>Ctrl-click to select individual sessions or Shift-click to select a range.</p>");
+        html.Append("<div id='sessions' role='listbox' aria-label='Saved sessions' aria-multiselectable='true'>");
+        for (int i = 0; i < attempts.Length; i++)
+            html.Append($"<div role='option' tabindex='0' aria-selected='false' data-index='{i}'>")
+                .Append(System.Net.WebUtility.HtmlEncode(attempts[i].ToString())).Append("</div>");
+        html.Append("</div><p><button id='resume' onclick=\"send('resume')\" disabled>Resume</button> ")
+            .Append("<button id='delete' onclick=\"send('delete')\" disabled>Delete selected sessions…</button></p></main>");
+        html.Append("""
+            <style>
+            #sessions{max-height:310px;overflow:auto}
+            #sessions [role=option]{padding:8px;border-bottom:1px solid #ddd;cursor:pointer;user-select:none}
+            #sessions [aria-selected=true]{background:#e2d9fb;color:#1f1445}
+            </style>
+            <script>
+            const rows=Array.from(document.querySelectorAll('#sessions [role=option]'));
+            const selected=new Set();
+            let anchor=null;
+            function select(index, control, shift) {
+              if (shift && anchor!==null) {
+                if (!control) selected.clear();
+                for (let i=Math.min(anchor,index);i<=Math.max(anchor,index);i++) selected.add(i);
+              } else {
+                if (!control) selected.clear();
+                if (selected.has(index)) selected.delete(index); else selected.add(index);
+                anchor=index;
+              }
+              rows.forEach((row,i)=>row.setAttribute('aria-selected',String(selected.has(i))));
+              document.getElementById('resume').disabled=!canSave||selected.size!==1;
+              document.getElementById('delete').disabled=!canSave||selected.size===0;
+            }
+            rows.forEach((row,index)=>{
+              row.onclick=event=>select(index,event.ctrlKey,event.shiftKey);
+              row.onkeydown=event=>{
+                if (event.key===' '||event.key==='Enter') {
+                  event.preventDefault();
+                  select(index,event.ctrlKey,event.shiftKey);
+                } else if (event.key==='ArrowDown'||event.key==='ArrowUp') {
+                  event.preventDefault();
+                  const next=Math.max(0,Math.min(rows.length-1,index+(event.key==='ArrowDown'?1:-1)));
+                  rows[next].focus();
+                  if (!event.ctrlKey||event.shiftKey) select(next,event.ctrlKey,event.shiftKey);
+                }
+              };
+            });
+            function send(action) {
+              window.location.href='https://certexam.invalid/'+action+'/'+Array.from(selected).join(',');
+            }
+            if (rows.length) select(0,false,false);
+            </script>
+            """.Insert(0, canSave ? "<script>const canSave=true;</script>" : "<script>const canSave=false;</script>"));
+
+        string document = QuestionHtml.Page(html.ToString(), interactive: true);
+        var browser = new WebBrowser("about:blank") { Dock = DockStyle.Fill, ContextMenuEnabled = false };
+        bool loading = false;
+        browser.Navigating += (_, args) =>
+        {
+            string url = args.Url?.ToString() ?? "";
+            if (url == "about:blank") return;
+            if (loading && url.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase))
+            {
+                loading = false;
+                return;
+            }
+            args.Cancel = true;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                uri.Scheme != "https" || uri.Host != "certexam.invalid") return;
+            string[] parts = uri.AbsolutePath.Trim('/').Split('/');
+            Defer(() =>
+            {
+                if (!ReferenceEquals(page, root)) return;
+                if (parts[0] == "library") { Library(); return; }
+                if (parts[0] == "history") { History(false); return; }
+                if (!canSave || parts.Length != 2 || parts[0] is not ("resume" or "delete")) return;
+                var selected = new HashSet<Attempt>();
+                foreach (string value in parts[1].Split(','))
+                {
+                    if (!int.TryParse(value, out int index) || index < 0 || index >= attempts.Length) return;
+                    selected.Add(attempts[index]);
+                }
+                if (parts[0] == "resume" && selected.Count == 1) Resume(selected.Single());
+                else if (parts[0] == "delete") DeleteSavedSessions(root, selected);
+            });
+        };
+        bool ready = false;
+        browser.Loaded += (_, _) =>
+        {
+            if (ready) return;
+            ready = true;
+            Defer(() =>
+            {
+                if (!ReferenceEquals(page, root)) return;
+                loading = browser.IsEdgeBackend;
+                browser.NavigateToString(document, "about:blank");
+            });
+        };
+        Add(root, browser);
+    }
+
+    private void DeleteSavedSessions(StackPanel root, HashSet<Attempt> selected)
+    {
+        string prompt = selected.Count == 1
+            ? $"Permanently delete the saved session for {selected.Single().ExamTitle} · {selected.Single().Scope}?"
+            : $"Permanently delete the {selected.Count} selected saved sessions?";
+        Confirm(prompt + " Progress and answers for the selected sessions will be lost.",
+            "Delete saved sessions", () =>
+            {
+                if (!canSave || !ReferenceEquals(page, root)) return;
+                var original = state.Attempts;
+                var remaining = original.Where(item => item.Finished != null || !selected.Contains(item)).ToList();
+                if (remaining.Count == original.Count) return;
+                state.Attempts = remaining;
+                if (Save()) SavedSessions();
+                else state.Attempts = original;
+            });
+    }
+
     private void History(bool saved)
     {
+        if (saved) { SavedSessions(); return; }
         var root = Screen("Attempt history");
         var tabs = Row(root);
         Action(tabs, "Back to library", () => Library());
-        Action(tabs, "Completed attempts", () => History(false), saved);
-        Action(tabs, "Saved sessions", () => History(true), !saved);
+        Action(tabs, "Completed attempts", () => History(false), false);
+        Action(tabs, "Saved sessions", SavedSessions);
         var list = Add(root, new ListBox { Height = 310 });
-        var attempts = state.Attempts.Where(a => saved == (a.Finished == null))
-            .OrderByDescending(a => a.Finished ?? a.Started).ToArray();
+        var attempts = state.Attempts.Where(a => a.Finished != null)
+            .OrderByDescending(a => a.Finished).ToArray();
         foreach (var item in attempts) list.Items.Add(item.ToString());
         if (attempts.Length > 0) list.SelectedIndex = 0;
         Attempt? Selected() => list.SelectedIndex is int i && i >= 0 && i < attempts.Length ? attempts[i] : null;
         var bar = Row(root);
-        if (saved)
-        {
-            Action(bar, "Resume", () => { if (Selected() is { } item) Guard(() => Resume(item)); }, canSave && attempts.Length > 0);
-            return;
-        }
         Action(bar, "View score report", () => { if (Selected() is { } item) Report(item); }, attempts.Length > 0);
         Action(bar, "Review", () => { if (Selected() is { } item) Review(item); }, attempts.Length > 0);
         Action(bar, "Export history…", () => SaveFile("CSV (*.csv)|*.csv|Text (*.txt)|*.txt|XML (*.xml)|*.xml", "attempt-history.csv",

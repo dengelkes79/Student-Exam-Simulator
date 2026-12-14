@@ -18,7 +18,7 @@ internal static class QuestionHtml
     {
         ["FlowDocument"] = "section", ["Section"] = "section", ["Paragraph"] = "p",
         ["Run"] = "span", ["Span"] = "span", ["Bold"] = "strong", ["Italic"] = "em",
-        ["Underline"] = "u", ["Hyperlink"] = "span", ["ListItem"] = "li", ["Table"] = "table",
+        ["Underline"] = "u", ["Hyperlink"] = "a", ["ListItem"] = "li", ["Table"] = "table",
         ["TableRowGroup"] = "tbody", ["TableRow"] = "tr", ["TableCell"] = "td",
         ["InlineUIContainer"] = "span", ["BlockUIContainer"] = "div", ["Figure"] = "div", ["Floater"] = "div"
     };
@@ -28,6 +28,10 @@ internal static class QuestionHtml
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'" +
         (interactive ? "; script-src 'unsafe-inline'" : "") + "\">" +
         "<style>body{font:16px system-ui,sans-serif;color:#17213b;background:#fff;margin:12px;overflow-wrap:anywhere}" +
+        ".question-screen{position:fixed;inset:0;display:flex;flex-direction:column}.question-screen header{margin:0;flex:none}" +
+        ".question-screen main{flex:1;min-height:0;overflow:auto;padding-left:24px;padding-right:24px}" +
+        ".question-screen nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none;padding:12px 20px;background:#f6f5fa}" +
+        ".question-screen nav button{font:inherit;padding:4px 12px}.question-screen nav span{margin-left:auto}" +
         "p{margin:0 0 .55em}span,p{white-space:pre-wrap}table{border-collapse:collapse;max-width:100%}" +
         "td{vertical-align:top;padding:.2em .45em}img{max-width:100%;height:auto;vertical-align:middle}" +
         "img[height]{object-fit:contain}ol,ul{margin-top:.2em}header{margin:-12px -12px 0;padding:16px 24px;background:#2f266e;color:white}header strong{font-size:26px}main{padding:4px 12px 24px}h1{font-size:26px;margin-bottom:6px}fieldset{border:0;padding:12px 0;margin:0}legend{font-weight:600}.choice{display:flex;align-items:flex-start;padding:5px 0}.choice input{margin:4px 10px 0 0}.choice section,.choice p{display:inline;margin:0}.training-score{font-weight:700;color:#2f266e}.choice.correct{color:#176339;background:#eef8f0}.choice.incorrect{color:#9a2c29;background:#fff0ee}.answer-panel{margin-top:18px;padding:16px;border:1px solid #e3d9ad;background:#fff9e1}.answer-panel h2{margin:0 0 10px;font-size:20px}.answer-panel .explanation{white-space:pre-wrap}</style></head><body>" + body + "</body></html>";
@@ -74,6 +78,9 @@ internal static class QuestionHtml
             output.Append('<').Append(tag);
             var css = Styles(element);
             if (css.Length > 0) Attribute(output, "style", css);
+            if (name == "Hyperlink" && Uri.TryCreate(Value(element, "NavigateUri"), UriKind.Absolute, out var href) &&
+                (href.Scheme == Uri.UriSchemeHttp || href.Scheme == Uri.UriSchemeHttps) && href.Host != "certexam.invalid")
+                Attribute(output, "href", href.AbsoluteUri);
             if (name == "TableCell")
             {
                 IntegerAttribute(element, output, "ColumnSpan", "colspan");

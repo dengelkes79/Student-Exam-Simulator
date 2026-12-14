@@ -11,7 +11,7 @@ html{font:16px "Segoe UI","Liberation Sans",sans-serif;color:#1b1051;background:
 body{margin:0;min-width:320px}
 button,input{font:inherit}
 button{cursor:pointer;border:1px solid #b7afc6;border-radius:9px;background:#fff;color:inherit;padding:10px 14px;font-weight:600;min-height:43px}
-button:hover{background:#f4efff}
+button:enabled:hover{background:#f4efff}
 button:disabled{opacity:.5;cursor:default}
 button:focus,input:focus,tr:focus{outline:2px solid #007b70;outline-offset:-2px}
 header{height:122px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;background:#312078;background:linear-gradient(110deg,#382380,#2b196f);color:white}
@@ -23,7 +23,7 @@ header{height:122px;display:flex;align-items:center;justify-content:space-betwee
 .cap:before{content:"";position:absolute;left:7px;top:4px;width:35px;height:24px;border:3px solid white;transform:rotate(24deg) skewX(-42deg);border-radius:2px}
 .cap:after{content:"";position:absolute;left:9px;top:24px;width:30px;height:12px;border:3px solid #04b1a0;border-top:0;border-radius:0 0 50% 50%}
 .add{color:white;border-color:#36877e;background:#408e85;font-size:18px;padding:10px 22px;min-height:49px}
-.add:hover{background:#007b70}
+.add:enabled:hover{background:#007b70}
 main{padding:23px}
 .saved{display:flex;align-items:center;background:#e4dcfb;border-radius:12px;padding:10px 16px;margin-bottom:19px;min-height:63px}
 .saved strong{padding-right:16px;margin-right:16px;border-right:2px solid #362575;white-space:nowrap}
@@ -56,7 +56,7 @@ footer button+button{margin-left:8px}
 .actions button{display:block;width:100%;margin-bottom:8px}
 .actions button:last-child{margin-bottom:0}
 .primary{background:#38268d;border-color:#38268d;color:white;font-size:18px;min-height:49px}
-.primary:hover{background:#2d1d73}
+.primary:enabled:hover{background:#2d1d73}
 .utility{display:flex;align-items:center;flex-wrap:wrap;padding-top:12px}
 .utility span{margin-right:auto;color:#615476}
 .utility button{font-size:14px;margin-left:8px}
@@ -90,7 +90,7 @@ function send(action){
   var id=selected ? selected.id : -1;
   window.location.href='https://certexam.invalid/'+action+'/'+id;
 }
-function render(focus){
+function render(){
   var query=$('search').value.trim().toLowerCase();
   var shown=exams.filter(function(e){return (e.name+' '+e.file).toLowerCase().indexOf(query)>=0;});
   if(shown.indexOf(selected)<0) selected=shown[0]||null;
@@ -100,12 +100,21 @@ function render(focus){
     row.tabIndex=0; row.setAttribute('aria-selected',String(exam===selected));
     row.insertCell().textContent=exam.name;
     row.insertCell().textContent=exam.file;
-    var activate=function(){selected=exam; render(exam);};
+    var activate=function(){
+      if(selected===exam) return;
+      var previous=$('rows').querySelector('[aria-selected="true"]');
+      if(previous) previous.setAttribute('aria-selected','false');
+      selected=exam;
+      row.setAttribute('aria-selected','true');
+      renderDetails();
+    };
     row.onclick=activate;
     row.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();activate();}};
-    if(focus===exam) row.focus();
   });
   $('empty').hidden=shown.length!==0;
+  renderDetails();
+}
+function renderDetails(){
   $('title').textContent=(selected && selected.name)||'Select an exam';
   $('sets').textContent=selected && selected.sets != null ? selected.sets : '—';
   $('count').textContent=selected && selected.count != null ? selected.count : '—';

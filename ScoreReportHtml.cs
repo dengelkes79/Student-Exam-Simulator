@@ -15,6 +15,20 @@ internal static class ScoreReportHtml
             Regex.IsMatch(exam, @"\b(?:CS0|SY0|220|N10|PT0|CAS|XK0|PK0|CV0|DA0|SK0)-\d+\b", RegexOptions.IgnoreCase);
         bool microsoft = !comptia && (exam.Contains("Microsoft", StringComparison.OrdinalIgnoreCase) ||
             Regex.IsMatch(exam, @"\b(?:AI|AZ|DP|SC|PL|MS|MD|MB|AB)-\d+\b", RegexOptions.IgnoreCase));
+        switch (attempt.ExamTemplate)
+        {
+            case "general":
+                comptia = microsoft = false;
+                break;
+            case "comptia":
+                comptia = true;
+                microsoft = false;
+                break;
+            case "microsoft":
+                comptia = false;
+                microsoft = true;
+                break;
+        }
         if (comptia) return RenderCompTia(attempt);
         string name = microsoft ? "Microsoft practice" : "Certification practice";
         string variant = microsoft ? "microsoft" : "general";

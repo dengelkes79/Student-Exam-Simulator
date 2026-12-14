@@ -39,6 +39,7 @@ internal sealed class Exam
     public string Title { get; set; } = "";
     public string Number { get; set; } = "";
     public string Version { get; set; } = "";
+    public string ExamTemplate { get; set; } = "automatic";
     public string PassingScore { get; set; } = "";
     public string TimeLimit { get; set; } = "";
     public List<ExamSet> PracticeSets { get; set; } = new();
@@ -87,6 +88,7 @@ internal sealed class Question
     public JsonElement LogAnalysis { get; set; }
     public List<QuestionExhibit> Exhibits { get; set; } = new();
     public byte[] StemRich { get; set; } = [];
+    public byte[] ExplanationRich { get; set; } = [];
 
     public byte[][] ChoiceRich { get; set; } = [];
     public bool IsSelectPlace { get; set; }
@@ -168,6 +170,7 @@ internal sealed class Attempt
     public string Fingerprint { get; set; } = "";
     public string ExamTitle { get; set; } = "";
     public string ExamNumber { get; set; } = "";
+    public string ExamTemplate { get; set; } = "automatic";
     public string Scope { get; set; } = "";
     public string Candidate { get; set; } = "";
     public bool Coached { get; set; }

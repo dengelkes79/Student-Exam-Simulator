@@ -7,7 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Alternet.UI" Version="1.2.3" />
-    <PackageReference Include="Avalonia.Controls.RichTextEditor" Version="12.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
   </ItemGroup>
   <ItemGroup>

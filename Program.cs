@@ -15,6 +15,9 @@ internal static class Program
         };
         try
         {
+            using var installerMutex = OperatingSystem.IsWindows()
+                ? new System.Threading.Mutex(false, "StudentExamSimulator.Running")
+                : null;
             using var application = new Application();
             App.SetUnhandledExceptionModes(UnhandledExceptionMode.CatchWithDialog);
             if (OperatingSystem.IsWindows())
