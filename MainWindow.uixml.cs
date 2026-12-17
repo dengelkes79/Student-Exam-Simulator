@@ -631,7 +631,8 @@ public partial class MainWindow : Window
         int index = attempt.Current;
         var q = exam.Questions[attempt.Items[index]];
         var response = attempt.Responses[index];
-        bool browserNavigation = OperatingSystem.IsWindows() && !q.IsMatrix;
+        bool nativeQuestion = q.IsMatrix || q.IsSequencing;
+        bool browserNavigation = OperatingSystem.IsWindows() && !nativeQuestion;
         var footer = browserNavigation ? null : new StackPanel
         {
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -641,16 +642,20 @@ public partial class MainWindow : Window
             BackColor = Alternet.Drawing.Color.FromArgb(246, 245, 250)
         };
         var root = Screen($"Question {index + 1} of {attempt.Items.Length}", $"{exam.Title}  ·  {attempt.Scope}",
-            branded: q.IsMatrix, scrollable: q.IsMatrix, footer: footer, fill: browserNavigation);
+            branded: nativeQuestion, scrollable: nativeQuestion, footer: footer, fill: browserNavigation);
         root.ParentBackColor = false;
         root.BackColor = Alternet.Drawing.Color.White;
         string? score = attempt.Coached ? TrainingScore(attempt, exam) : null;
         var navigation = new List<(string Id, string Text, Action Run, bool Enabled)>();
-        if (q.IsMatrix)
+        if (nativeQuestion)
         {
             if (score != null) Add(root, new Label { Text = score, IsBold = true, MarginBottom = 8 });
             ShowQuestion(root, q, attempt.ChoiceOrder[index]);
             ExhibitButtons(root, q);
+        }
+        if (q.IsSequencing) ShowSequence(root, q.Sequence!, response);
+        if (q.IsMatrix)
+        {
             foreach (var pair in q.Matrix!.Correct.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 MatrixQuestion.TryCell(pair.Key, out int matrixRow, out int column);
@@ -671,7 +676,7 @@ public partial class MainWindow : Window
                 };
             }
         }
-        if (q.IsMatrix)
+        if (nativeQuestion)
         {
             var flag = Add(root, new CheckBox { Text = "Flag for review", IsChecked = response.Flagged });
             flag.CheckedChanged += (_, _) => { response.Flagged = flag.IsChecked == true; Save(); };
@@ -694,7 +699,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            bool lockAnswer = !response.AnswerRevealed && (response.Choices.Count > 0 || response.Cells.Count > 0);
+            bool lockAnswer = !response.AnswerRevealed && (response.Choices.Count > 0 || response.Cells.Count > 0 || response.SequencePositions.Count > 0);
             bool showFeedback = lockAnswer && q.Earned(response) < q.Points;
             if (lockAnswer) response.AnswerRevealed = true;
             if (!showFeedback && hasNext) attempt.Current++;
@@ -716,7 +721,7 @@ public partial class MainWindow : Window
             if (Save()) Player(focusAnswer: true);
             else response.AnswerRevealed = false;
         }, !response.AnswerRevealed));
-        if (!q.IsMatrix)
+        if (!nativeQuestion)
             ShowChoicePage(root, q, attempt.ChoiceOrder[index], response,
                 $"Question {index + 1} of {attempt.Items.Length}", $"{exam.Title}  ·  {attempt.Scope}", score, focusAnswer,
                 browserNavigation ? navigation : null, attempt.Deadline);
@@ -731,6 +736,45 @@ public partial class MainWindow : Window
         {
             timer.Start();
             UpdateClock();
+        }
+    }
+
+    private void ShowSequence(StackPanel root, SequenceQuestion sequence, Response response)
+    {
+        Add(root, new Label { Text = "Choose one step for each position. Selecting a step already placed moves it.", WordWrap = true });
+        var selectors = new List<ComboBox>();
+        bool updating = false;
+
+        for (int position = 0; position < sequence.Steps.Count; position++)
+        {
+            int slot = position;
+            var row = Row(root);
+            Add(row, new Label { Text = $"Position {slot + 1}", Width = 105 });
+            var selector = Add(row, new ComboBox { IsEditable = false, Width = 440, Enabled = !response.AnswerRevealed });
+            selectors.Add(selector);
+            selector.Items.Add("Choose a step");
+            foreach (var step in sequence.Steps) selector.Items.Add(step.Text);
+            selector.SelectedIndex = sequence.Steps.FindIndex(step => step.Id == response.SequencePositions.GetValueOrDefault(slot)) + 1;
+            selector.SelectedItemChanged += (_, _) =>
+            {
+                if (updating || response.AnswerRevealed) return;
+                int selected = selector.SelectedIndex ?? 0;
+                if (selected <= 0) response.SequencePositions.Remove(slot);
+                else
+                {
+                    string id = sequence.Steps[selected - 1].Id;
+                    int previous = response.SequencePositions.FirstOrDefault(entry => entry.Value == id, new(-1, "")).Key;
+                    if (previous >= 0 && previous != slot)
+                    {
+                        response.SequencePositions.Remove(previous);
+                        updating = true;
+                        try { selectors[previous].SelectedIndex = 0; }
+                        finally { updating = false; }
+                    }
+                    response.SequencePositions[slot] = id;
+                }
+                Save();
+            };
         }
     }
 
@@ -910,7 +954,7 @@ public partial class MainWindow : Window
 
     private void ShowQuestion(StackPanel root, Question question, int[] order, bool review = false)
     {
-        bool showChoices = !question.IsMatrix && (review || order.Any(i => QuestionHtml.HasContent(question.RichChoice(i))));
+        bool showChoices = !question.IsMatrix && !question.IsSequencing && (review || order.Any(i => QuestionHtml.HasContent(question.RichChoice(i))));
         if (!QuestionHtml.HasContent(question.StemRich) && !showChoices)
         {
             Add(root, new Label
@@ -987,6 +1031,13 @@ public partial class MainWindow : Window
     {
         var q = exam.Questions[attempt.Items[i]];
         var response = attempt.Responses[i];
+        if (q.IsSequencing)
+        {
+            var sequence = q.Sequence!;
+            var lines = sequence.SolutionOrder.Select((id, position) =>
+                $"{position + 1}. Your answer  {sequence.TextFor(response.SequencePositions.GetValueOrDefault(position))}  ·  Expected  {sequence.TextFor(id)}");
+            return string.Join("\n", lines) + $"\n\n{q.Explanation}";
+        }
         if (q.IsMatrix)
         {
             var lines = q.Matrix!.Correct.Select(pair =>

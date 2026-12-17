@@ -97,13 +97,14 @@ internal sealed class Question
     public bool IsCommandLine { get; set; }
     public bool IsFreeText { get; set; }
     public bool IsSequencing { get; set; }
+    public SequenceQuestion? Sequence { get; set; }
     public bool IsHotArea { get; set; }
 
     internal bool IsPbq => IsMatrix || IsSelectPlace || IsDropdown || IsNetworkTopology || IsCommandLine ||
         IsFreeText || IsSequencing || IsHotArea || LogAnalysis.ValueKind == JsonValueKind.Object;
     internal bool Supported => CaseStudyId is null or "" &&
         (Exhibits == null || Exhibits.All(exhibit => exhibit?.IsImage == true)) &&
-        (IsMatrix ? Matrix?.Valid == true : !IsPbq && Choices is { Length: >= 2 } &&
+        (IsSequencing ? Sequence?.Valid == true && !IsMatrix : IsMatrix ? Matrix?.Valid == true : !IsPbq && Choices is { Length: >= 2 } &&
             Correct is { Length: > 0 } && (MultipleSelect || Correct.Length == 1) &&
             Correct.All(index => index >= 0 && index < Choices.Length && HasChoice(index)) &&
             Enumerable.Range(0, Choices.Length).Count(HasChoice) >= 2 &&
@@ -112,10 +113,14 @@ internal sealed class Question
     internal bool HasChoice(int index) => !string.IsNullOrWhiteSpace(Choices[index]) || QuestionHtml.HasContent(RichChoice(index));
 
     internal int Points => IsMatrix ? Matrix!.Correct.Count : 1;
-    internal bool Complete(Response response) => IsMatrix
+    internal bool Complete(Response response) => IsSequencing
+        ? Sequence!.Matches(response.SequencePositions, requireCorrectOrder: false)
+        : IsMatrix
         ? Matrix!.Correct.Keys.All(response.Cells.ContainsKey)
         : response.Choices.Count > 0;
-    internal int Earned(Response response) => IsMatrix
+    internal int Earned(Response response) => IsSequencing
+        ? (Sequence!.Matches(response.SequencePositions, requireCorrectOrder: true) ? 1 : 0)
+        : IsMatrix
         ? Matrix!.Correct.Count(pair => response.Cells.TryGetValue(pair.Key, out int value) && value == pair.Value)
         : response.Choices.SetEquals(Correct) ? 1 : 0;
 }
@@ -156,10 +161,39 @@ internal sealed class MatrixQuestion
     }
 }
 
+internal sealed class SequenceQuestion
+{
+    public List<SequenceStep> Steps { get; set; } = new();
+    public List<string> SolutionOrder { get; set; } = new();
+
+    internal bool Valid => Steps is { Count: >= 2 } && SolutionOrder?.Count == Steps.Count &&
+        Steps.All(step => step != null && !string.IsNullOrWhiteSpace(step.Id) && !string.IsNullOrWhiteSpace(step.Text)) &&
+        Steps.Select(step => step.Id).Distinct(StringComparer.Ordinal).Count() == Steps.Count &&
+        Steps.Select(step => step.Id).ToHashSet(StringComparer.Ordinal).SetEquals(SolutionOrder);
+
+    internal bool Matches(Dictionary<int, string> positions, bool requireCorrectOrder)
+    {
+        if (positions.Count != Steps.Count) return false;
+        var ordered = Enumerable.Range(0, Steps.Count).Select(position => positions.GetValueOrDefault(position, ""));
+        return requireCorrectOrder
+            ? SolutionOrder.SequenceEqual(ordered, StringComparer.Ordinal)
+            : SolutionOrder.ToHashSet(StringComparer.Ordinal).SetEquals(ordered);
+    }
+
+    internal string TextFor(string? id) => Steps.Find(step => step.Id == id)?.Text ?? "Unanswered";
+}
+
+internal sealed class SequenceStep
+{
+    public string Id { get; set; } = "";
+    public string Text { get; set; } = "";
+}
+
 internal sealed class Response
 {
     public HashSet<int> Choices { get; set; } = new();
     public Dictionary<string, int> Cells { get; set; } = new();
+    public Dictionary<int, string> SequencePositions { get; set; } = new();
     public bool Flagged { get; set; }
     public bool AnswerRevealed { get; set; }
 }
