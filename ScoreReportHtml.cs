@@ -131,7 +131,7 @@ internal static class ScoreReportHtml
         }
         return report.Append("<p class='note'><strong>Practice report only.</strong> Percentages represent simulator scores. " +
             "CompTIA uses its own scaled scoring. Choice questions require the exact set of correct selections. " +
-            "Matrix questions award credit for each correctly completed cell.</p></main></body></html>").ToString();
+            "Matrix questions award credit for each correctly completed cell. Review PBQs award points according to their automatic grading criteria.</p></main></body></html>").ToString();
     }
     private static string H(string value) => WebUtility.HtmlEncode(value);
 }

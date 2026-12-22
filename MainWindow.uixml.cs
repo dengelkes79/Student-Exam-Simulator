@@ -631,7 +631,7 @@ public partial class MainWindow : Window
         int index = attempt.Current;
         var q = exam.Questions[attempt.Items[index]];
         var response = attempt.Responses[index];
-        bool nativeQuestion = q.IsMatrix || q.IsSequencing;
+        bool nativeQuestion = q.IsMatrix || q.IsSequencing || q.LogAnalysis != null;
         bool browserNavigation = OperatingSystem.IsWindows() && !nativeQuestion;
         var footer = browserNavigation ? null : new StackPanel
         {
@@ -653,6 +653,7 @@ public partial class MainWindow : Window
             ShowQuestion(root, q, attempt.ChoiceOrder[index]);
             ExhibitButtons(root, q);
         }
+        if (q.LogAnalysis != null) ShowReviewPbq(root, q, response);
         if (q.IsSequencing) ShowSequence(root, q.Sequence!, response);
         if (q.IsMatrix)
         {
@@ -699,7 +700,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            bool lockAnswer = !response.AnswerRevealed && (response.Choices.Count > 0 || response.Cells.Count > 0 || response.SequencePositions.Count > 0);
+            bool lockAnswer = !response.AnswerRevealed && (response.Choices.Count > 0 || response.Cells.Count > 0 || response.SequencePositions.Count > 0 || LogAnalysisData.HasStudentResponse(response.ReviewAnswer));
             bool showFeedback = lockAnswer && q.Earned(response) < q.Points;
             if (lockAnswer) response.AnswerRevealed = true;
             if (!showFeedback && hasNext) attempt.Current++;
@@ -943,8 +944,8 @@ public partial class MainWindow : Window
         {
             var question = exam.Questions[attempt.Items[i]];
             available += question.Points;
-            if (attempt.Responses[i].AnswerRevealed && question.Earned(attempt.Responses[i]) == question.Points)
-                earned += question.Points;
+            if (attempt.Responses[i].AnswerRevealed)
+                earned += question.Earned(attempt.Responses[i]);
         }
         int score = available == 0 ? 0 : (int)Math.Floor(1000m * earned / available);
         return $"Current score  {score:N0} / 1,000   ·   {attempt.Threshold:N0} to pass";
@@ -954,12 +955,12 @@ public partial class MainWindow : Window
 
     private void ShowQuestion(StackPanel root, Question question, int[] order, bool review = false)
     {
-        bool showChoices = !question.IsMatrix && !question.IsSequencing && (review || order.Any(i => QuestionHtml.HasContent(question.RichChoice(i))));
+        bool showChoices = !question.IsMatrix && !question.IsSequencing && question.LogAnalysis == null && (review || order.Any(i => QuestionHtml.HasContent(question.RichChoice(i))));
         if (!QuestionHtml.HasContent(question.StemRich) && !showChoices)
         {
             Add(root, new Label
             {
-                Text = question.Stem,
+                Text = question.LogAnalysis is { } reviewData ? reviewData.ScenarioFor(question.Stem) : question.Stem,
                 WordWrap = true,
                 AutoSize = true,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -1031,6 +1032,7 @@ public partial class MainWindow : Window
     {
         var q = exam.Questions[attempt.Items[i]];
         var response = attempt.Responses[i];
+        if (q.LogAnalysis != null) return ReviewPbqDetail(q, response);
         if (q.IsSequencing)
         {
             var sequence = q.Sequence!;
@@ -1110,6 +1112,12 @@ public partial class MainWindow : Window
         var root = Screen($"Question {i + 1}  ·  {attempt.Earned[i]}/{attempt.Points[i]} points", attempt.ExamTitle);
         ShowQuestion(root, q, attempt.ChoiceOrder[i], review: true);
         ExhibitButtons(root, q);
+        if (q.LogAnalysis is { } reviewData)
+        {
+            if (!reviewData.UsesQuestionScenario && !string.IsNullOrWhiteSpace(q.Stem) && reviewData.Ticket != q.Stem)
+                ReviewLabel(root, reviewData.Ticket);
+            ReviewEvidence(root, reviewData);
+        }
         TextPanel(root, AnswerDetail(attempt, exam, i), 190);
         var row = Row(root);
         Action(row, "Back to review", () => Review(attempt, filter));

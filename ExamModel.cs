@@ -85,7 +85,7 @@ internal sealed class Question
     public bool Shuffle { get; set; }
     public bool IsMatrix { get; set; }
     public MatrixQuestion? Matrix { get; set; }
-    public JsonElement LogAnalysis { get; set; }
+    public LogAnalysisData? LogAnalysis { get; set; }
     public List<QuestionExhibit> Exhibits { get; set; } = new();
     public byte[] StemRich { get; set; } = [];
     public byte[] ExplanationRich { get; set; } = [];
@@ -101,10 +101,10 @@ internal sealed class Question
     public bool IsHotArea { get; set; }
 
     internal bool IsPbq => IsMatrix || IsSelectPlace || IsDropdown || IsNetworkTopology || IsCommandLine ||
-        IsFreeText || IsSequencing || IsHotArea || LogAnalysis.ValueKind == JsonValueKind.Object;
+        IsFreeText || IsSequencing || IsHotArea || LogAnalysis != null;
     internal bool Supported => CaseStudyId is null or "" &&
         (Exhibits == null || Exhibits.All(exhibit => exhibit?.IsImage == true)) &&
-        (IsSequencing ? Sequence?.Valid == true && !IsMatrix : IsMatrix ? Matrix?.Valid == true : !IsPbq && Choices is { Length: >= 2 } &&
+        (LogAnalysis != null ? LogAnalysis.StudentSupported : IsSequencing ? Sequence?.Valid == true && !IsMatrix : IsMatrix ? Matrix?.Valid == true : !IsPbq && Choices is { Length: >= 2 } &&
             Correct is { Length: > 0 } && (MultipleSelect || Correct.Length == 1) &&
             Correct.All(index => index >= 0 && index < Choices.Length && HasChoice(index)) &&
             Enumerable.Range(0, Choices.Length).Count(HasChoice) >= 2 &&
@@ -112,13 +112,17 @@ internal sealed class Question
     internal byte[]? RichChoice(int index) => ChoiceRich != null && index < ChoiceRich.Length ? ChoiceRich[index] : null;
     internal bool HasChoice(int index) => !string.IsNullOrWhiteSpace(Choices[index]) || QuestionHtml.HasContent(RichChoice(index));
 
-    internal int Points => IsMatrix ? Matrix!.Correct.Count : 1;
-    internal bool Complete(Response response) => IsSequencing
+    internal int Points => LogAnalysis?.StudentPoints ?? (IsMatrix ? Matrix!.Correct.Count : 1);
+    internal bool Complete(Response response) => LogAnalysis != null
+        ? LogAnalysis.StudentComplete(response.ReviewAnswer)
+        : IsSequencing
         ? Sequence!.Matches(response.SequencePositions, requireCorrectOrder: false)
         : IsMatrix
         ? Matrix!.Correct.Keys.All(response.Cells.ContainsKey)
         : response.Choices.Count > 0;
-    internal int Earned(Response response) => IsSequencing
+    internal int Earned(Response response) => LogAnalysis != null
+        ? LogAnalysis.StudentEarned(response.ReviewAnswer)
+        : IsSequencing
         ? (Sequence!.Matches(response.SequencePositions, requireCorrectOrder: true) ? 1 : 0)
         : IsMatrix
         ? Matrix!.Correct.Count(pair => response.Cells.TryGetValue(pair.Key, out int value) && value == pair.Value)
@@ -194,6 +198,8 @@ internal sealed class Response
     public HashSet<int> Choices { get; set; } = new();
     public Dictionary<string, int> Cells { get; set; } = new();
     public Dictionary<int, string> SequencePositions { get; set; } = new();
+    public ReviewExamResponse ReviewAnswer { get; set; } = new();
+    public Dictionary<string, string[]> ReviewOptionOrders { get; set; } = new();
     public bool Flagged { get; set; }
     public bool AnswerRevealed { get; set; }
 }

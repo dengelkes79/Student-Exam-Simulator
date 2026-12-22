@@ -10,6 +10,8 @@ Use the Windows x64 Setup executable on a Windows 11 x64 PC. Setup installs per 
 2. In the exam library, select **Add exam…** and choose your `.cesx` file. Setup installs **Student Edition Walkthrough.cesx** in the app's `Samples` folder, which you can open from the Start menu. Copy the sample to a folder you control if you want to keep it after uninstalling.
 3. Choose a practice set, start the exam, and submit your answers. Open the score report to review the result.
 
+The student player supports selected-response, matrix, sequencing, log analysis, vulnerability management review, and reporting and communication review questions. Review PBQs with written decision components require a valid auto-score rubric configured in CertExam Designer. Log analysis questions with only automatically graded findings can be taken without a written rubric. Instructor-scored written responses require the designer's coached workflow.
+
 The walkthrough contains three original practice questions and their answer keys. Use exam files from sources you trust. Exam files are intended for practice, and their embedded answer keys are accessible to anyone with the file. Candidate names and attempt history are stored locally under `%LOCALAPPDATA%\CertExamStudio\Student`.
 
 ## Uninstall
